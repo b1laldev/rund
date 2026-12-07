@@ -18,10 +18,15 @@ jobs:
           java-version: "17"
 
       - name: Decode signing keystore
-        if: ${{ secrets.RUND_KEYSTORE_BASE64 != '' }}
+        env:
+          RUND_KEYSTORE_BASE64: ${{ secrets.RUND_KEYSTORE_BASE64 }}
         run: |
-          echo "${{ secrets.RUND_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/rund-release.keystore"
-          echo "RUND_KEYSTORE_PATH=$RUNNER_TEMP/rund-release.keystore" >> "$GITHUB_ENV"
+          if [ -n "$RUND_KEYSTORE_BASE64" ]; then
+            echo "$RUND_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/rund-release.keystore"
+            echo "RUND_KEYSTORE_PATH=$RUNNER_TEMP/rund-release.keystore" >> "$GITHUB_ENV"
+          else
+            echo "No RUND_KEYSTORE_BASE64 secret set — building an unsigned release bundle."
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
