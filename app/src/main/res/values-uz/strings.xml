@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RunD</string>
+    <string name="coming_soon">TEZ KUNDA</string>
+    <string name="tagline">Eski Android telefoningizni lokal serverga aylantiring.</string>
+    <string name="status_line">Asosiy modullar ishga tushirilmoqda…</string>
+    <string name="powered_by">bilaldev.uz tomonidan taqdim etiladi</string>
+    <string name="site_url">https://bilaldev.uz</string>
+</resources>

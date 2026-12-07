@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RunD</string>
+    <string name="coming_soon">COMING SOON</string>
+    <string name="tagline">Turn your old Android phone into a local server.</string>
+    <string name="status_line">Initializing core modules…</string>
+    <string name="powered_by">Powered by bilaldev.uz</string>
+    <string name="site_url">https://bilaldev.uz</string>
+</resources>
