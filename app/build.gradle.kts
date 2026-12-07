@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "uz.bilaldev.rund"
+    namespace = "rund.uz"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "uz.bilaldev.rund"
+        applicationId = "rund.uz"
         minSdk = 24
         targetSdk = 34
         versionCode = 1
