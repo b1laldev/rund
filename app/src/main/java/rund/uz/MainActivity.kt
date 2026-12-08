@@ -4,15 +4,22 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,10 +29,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.launch
 
 private val RundGreen = Color(0xFF22FF88)
 private val RundBg = Color(0xFF070E0A)
@@ -36,41 +46,200 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                ComingSoonScreen()
+                var paired by remember { mutableStateOf(getPairedDevice(this@MainActivity)) }
+                if (paired != null) {
+                    ConnectedScreen(device = paired!!, onUnpair = {
+                        clearPairedDevice(this@MainActivity)
+                        paired = null
+                    })
+                } else {
+                    PairScreen(onPaired = { device ->
+                        savePairedDevice(this@MainActivity, device)
+                        paired = device
+                    })
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ComingSoonScreen() {
-    val context = LocalContext.current
-    val siteUrl = stringResource(id = R.string.site_url)
+private fun TerminalWindow(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF0D1812))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Dot(Color(0xFFFF5F56))
+            Spacer(Modifier.width(6.dp))
+            Dot(Color(0xFFFFBD2E))
+            Spacer(Modifier.width(6.dp))
+            Dot(RundGreen)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "rund@android:~",
+                color = RundDim,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp
+            )
+        }
 
-    // Typewriter effect for the headline.
-    val headline = stringResource(id = R.string.coming_soon)
-    var visibleChars by remember { mutableStateOf(0) }
-    LaunchedEffect(headline) {
-        visibleChars = 0
-        for (i in 1..headline.length) {
-            visibleChars = i
-            delay(90)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF0B1510))
+                .padding(20.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun PairScreen(onPaired: (PairedDevice) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var code by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val scanned = result.contents ?: return@rememberLauncherForActivityResult
+        error = null
+        loading = true
+        scope.launch {
+            when (val outcome = confirmPairing(scanned)) {
+                is PairingOutcome.Success -> onPaired(outcome.device)
+                is PairingOutcome.Failure -> error = outcome.message
+            }
+            loading = false
         }
     }
 
-    // Blinking terminal cursor.
-    val infinite = rememberInfiniteTransition(label = "cursor")
-    val cursorAlpha by infinite.animateFloat(
-        initialValue = 1f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 500, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "cursorAlpha"
-    )
+    Surface(modifier = Modifier.fillMaxSize(), color = RundBg) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            TerminalWindow {
+                Text(
+                    text = "PAIR THIS DEVICE",
+                    color = RundGreen,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 26.sp,
+                    letterSpacing = 1.sp
+                )
 
-    // Slow pulsing status dot.
+                Spacer(Modifier.height(14.dp))
+
+                Text(
+                    text = "Open the RunD web dashboard, then scan the QR code or enter its 5-digit code below.",
+                    color = Color(0xFFD7FFE6),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+
+                Spacer(Modifier.height(24.dp))
+
+                Button(
+                    onClick = {
+                        error = null
+                        scanLauncher.launch(
+                            ScanOptions()
+                                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                .setPrompt("Scan RunD pairing QR code")
+                                .setBeepEnabled(false)
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !loading,
+                    colors = ButtonDefaults.buttonColors(containerColor = RundGreen, contentColor = RundBg)
+                ) {
+                    Text("Scan QR code", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                Text(
+                    text = "or enter code",
+                    color = RundDim,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { if (it.length <= 5 && it.all(Char::isDigit)) code = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !loading,
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 22.sp,
+                        letterSpacing = 6.sp,
+                        textAlign = TextAlign.Center,
+                        color = RundGreen
+                    ),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = RundGreen,
+                        unfocusedBorderColor = RundDim
+                    )
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                TextButton(
+                    onClick = {
+                        error = null
+                        loading = true
+                        scope.launch {
+                            when (val outcome = confirmPairing(code)) {
+                                is PairingOutcome.Success -> onPaired(outcome.device)
+                                is PairingOutcome.Failure -> error = outcome.message
+                            }
+                            loading = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !loading && code.length == 5
+                ) {
+                    Text(
+                        if (loading) "Connecting…" else "Connect",
+                        color = RundGreen,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                error?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, color = Color(0xFFFF6B6B), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                }
+            }
+
+            Spacer(Modifier.height(32.dp))
+
+            PoweredByFooter(context = context)
+        }
+    }
+}
+
+@Composable
+private fun ConnectedScreen(device: PairedDevice, onUnpair: () -> Unit) {
+    val context = LocalContext.current
+    val infinite = rememberInfiniteTransition(label = "pulse")
     val pulseAlpha by infinite.animateFloat(
         initialValue = 1f,
         targetValue = 0.3f,
@@ -89,65 +258,17 @@ private fun ComingSoonScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // terminal window chrome
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF0D1812))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Dot(Color(0xFFFF5F56))
-                Spacer(Modifier.width(6.dp))
-                Dot(Color(0xFFFFBD2E))
-                Spacer(Modifier.width(6.dp))
-                Dot(RundGreen)
-                Spacer(Modifier.width(10.dp))
+            TerminalWindow {
                 Text(
-                    "rund@android:~",
-                    color = RundDim,
+                    text = "DEVICE CONNECTED",
+                    color = RundGreen,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF0B1510))
-                    .padding(20.dp)
-            ) {
-                Row {
-                    Text(
-                        text = headline.take(visibleChars),
-                        color = RundGreen,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 30.sp,
-                        letterSpacing = 2.sp
-                    )
-                    if (visibleChars >= headline.length) {
-                        Text(
-                            text = " ▌",
-                            color = RundGreen,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 30.sp,
-                            modifier = Modifier.alpha(cursorAlpha)
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(18.dp))
-
-                Text(
-                    text = stringResource(id = R.string.tagline),
-                    color = Color(0xFFD7FFE6),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 26.sp,
+                    letterSpacing = 1.sp
                 )
 
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(14.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -158,29 +279,50 @@ private fun ComingSoonScreen() {
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = stringResource(id = R.string.status_line),
+                        text = "This phone is paired with the RunD dashboard.",
                         color = RundDim,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 13.sp
                     )
                 }
+
+                Spacer(Modifier.height(16.dp))
+
+                Text(
+                    text = "id: ${device.deviceId}",
+                    color = Color(0xFFD7FFE6),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp
+                )
+
+                Spacer(Modifier.height(20.dp))
+
+                TextButton(onClick = onUnpair, modifier = Modifier.fillMaxWidth()) {
+                    Text("Unpair this device", color = RundDim, fontFamily = FontFamily.Monospace)
+                }
             }
 
-            Spacer(Modifier.height(48.dp))
+            Spacer(Modifier.height(32.dp))
 
-            Text(
-                text = stringResource(id = R.string.powered_by),
-                color = RundDim,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
-                modifier = Modifier.clickable {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(siteUrl)))
-                }
-            )
+            PoweredByFooter(context = context)
         }
     }
+}
+
+@Composable
+private fun PoweredByFooter(context: android.content.Context) {
+    val siteUrl = stringResource(id = R.string.site_url)
+    Text(
+        text = stringResource(id = R.string.powered_by),
+        color = RundDim,
+        fontFamily = FontFamily.Monospace,
+        fontSize = 13.sp,
+        textAlign = TextAlign.Center,
+        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+        modifier = Modifier.clickable {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(siteUrl)))
+        }
+    )
 }
 
 @Composable
