@@ -3,9 +3,13 @@ package rund.uz
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -122,6 +126,40 @@ private fun PairScreen(onPaired: (PairedDevice) -> Unit) {
         }
     }
 
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            scanLauncher.launch(
+                ScanOptions()
+                    .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                    .setPrompt("Scan RunD pairing QR code")
+                    .setBeepEnabled(false)
+            )
+        } else {
+            error = "Camera permission is required to scan the QR code. Enter the 5-digit code instead, or allow camera access in system settings."
+        }
+    }
+
+    fun launchScanner() {
+        error = null
+        val hasCameraPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (hasCameraPermission) {
+            scanLauncher.launch(
+                ScanOptions()
+                    .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                    .setPrompt("Scan RunD pairing QR code")
+                    .setBeepEnabled(false)
+            )
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = RundBg) {
         Column(
             modifier = Modifier
@@ -153,15 +191,7 @@ private fun PairScreen(onPaired: (PairedDevice) -> Unit) {
                 Spacer(Modifier.height(24.dp))
 
                 Button(
-                    onClick = {
-                        error = null
-                        scanLauncher.launch(
-                            ScanOptions()
-                                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                                .setPrompt("Scan RunD pairing QR code")
-                                .setBeepEnabled(false)
-                        )
-                    },
+                    onClick = { launchScanner() },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !loading,
                     colors = ButtonDefaults.buttonColors(containerColor = RundGreen, contentColor = RundBg)

@@ -42,12 +42,12 @@ suspend fun confirmPairing(token: String): PairingOutcome = withContext(Dispatch
                 return@withContext PairingOutcome.Failure(message?.takeIf { it.isNotBlank() } ?: "Invalid or expired code")
             }
             val obj = JSONObject(text)
-            PairingOutcome.Success(
-                PairedDevice(
-                    deviceId = obj.getString("deviceId"),
-                    deviceSecret = obj.getString("deviceSecret")
-                )
-            )
+            val deviceId = obj.getString("deviceId").trim()
+            val deviceSecret = obj.getString("deviceSecret").trim()
+            if (deviceId.isEmpty() || deviceSecret.isEmpty()) {
+                return@withContext PairingOutcome.Failure("Pairing failed. Please try again.")
+            }
+            PairingOutcome.Success(PairedDevice(deviceId, deviceSecret))
         }
     } catch (e: IOException) {
         PairingOutcome.Failure("Network error. Check your connection.")
@@ -64,8 +64,9 @@ fun savePairedDevice(context: Context, device: PairedDevice) {
 
 fun getPairedDevice(context: Context): PairedDevice? {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    val id = prefs.getString("device_id", null) ?: return null
-    val secret = prefs.getString("device_secret", null) ?: return null
+    val id = prefs.getString("device_id", null)?.trim().orEmpty()
+    val secret = prefs.getString("device_secret", null)?.trim().orEmpty()
+    if (id.isEmpty() || secret.isEmpty()) return null
     return PairedDevice(id, secret)
 }
 

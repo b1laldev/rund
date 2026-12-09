@@ -13,8 +13,8 @@ android {
         applicationId = "rund.uz"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.0-pairing"
+        versionCode = 4
+        versionName = "0.2.1-pairing-fix"
     }
 
     signingConfigs {
